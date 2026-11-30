@@ -4104,19 +4104,9 @@ function generateTrainingPlanFromWizard() {
         });
     }
 
-    // 4. Cloud Database: Supabase PostgreSQL
-    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-        supabaseClient.auth.getUser().then(({ data: { user } }) => {
-            if (user) {
-                supabaseClient.from('workouts')
-                    .delete()
-                    .eq('user_id', user.id)
-                    .eq('is_completed', false)
-                    .then(() => {
-                        syncLocalDataToSupabase(user);
-                    });
-            }
-        });
+    // 4. Cloud Database: Sync to Firebase if user is logged in
+    if (appState.firebaseUser) {
+        syncLocalDataToFirebase(appState.firebaseUser);
     }
 
     closeWizardModal();
@@ -6330,8 +6320,8 @@ async function handleFileImport(event) {
             const mimeType = file.type;
             const startDateVal = document.getElementById('import-start-date')?.value || '';
             
-            if (!supabaseClient) {
-                throw new Error("Supabase Cloud Service is not available.");
+            if (typeof supabaseClient === 'undefined' || !supabaseClient) {
+                throw new Error("AI Document Parsing requires a configured Gemini API Key in Settings or an active Cloud Function.");
             }
             
             // Route through Supabase Edge Function securely
@@ -6528,21 +6518,24 @@ async function processImportedPlan() {
 }
 
 // ----------------------------------------------------
-// SUPABASE PHASE 2: AUTHENTICATION & DATA SYNC
+// FIREBASE AUTHENTICATION & CLOUD SYNC
 // ----------------------------------------------------
 function openAuthModal() {
-    const modal = document.getElementById('modal-auth');
+    const modal = document.getElementById('modal-auth') || document.getElementById('modal-supabase-auth');
     if (modal) modal.classList.add('active');
 }
 
 function closeAuthModal() {
-    const modal = document.getElementById('modal-auth');
+    const modal = document.getElementById('modal-auth') || document.getElementById('modal-supabase-auth');
     if (modal) modal.classList.remove('active');
 }
 
-function setupSupabaseAuthUI() {
+function setupFirebaseAuthUI() {
     const btnClose = document.getElementById('btn-close-auth-modal');
     if (btnClose) btnClose.addEventListener('click', closeAuthModal);
+
+    // Check for email link redirect sign-in
+    checkFirebaseEmailLinkSignIn();
 
     const emailForm = document.getElementById('auth-email-form');
     if (emailForm) {
@@ -6556,16 +6549,15 @@ function setupSupabaseAuthUI() {
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> SENDING...';
 
             try {
-                await supabaseSignInWithEmail(email);
-                alert("Magic login link sent to " + email + "! Check your email inbox.");
+                await firebaseSignInWithEmail(email);
+                alert("Magic login link sent to " + email + "!\n\nPlease open your email inbox to complete sign in.");
                 closeAuthModal();
             } catch (err) {
                 console.error("Magic link auth error:", err);
-                const msg = err.message ? err.message.toLowerCase() : '';
-                if (msg.includes('rate limit')) {
-                    alert("Email rate limit reached: Supabase limits magic link requests to 3 per hour. Please wait a few minutes or try again shortly!");
-                } else if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
-                    alert("Unable to reach authentication server (Failed to fetch).\n\nYour Supabase project may be paused due to inactivity on the free tier. Please log in to supabase.com/dashboard and unpause / restore your project.");
+                if (err.code === 'auth/operation-not-allowed') {
+                    alert("Email link sign-in is not yet enabled in your Firebase project. Please enable Email link (passwordless) under Authentication -> Sign-in method in Firebase Console.");
+                } else if (err.code === 'auth/invalid-email') {
+                    alert("Please enter a valid email address.");
                 } else {
                     alert("Authentication Error: " + err.message);
                 }
@@ -6578,33 +6570,22 @@ function setupSupabaseAuthUI() {
 
     const btnGoogle = document.getElementById('btn-auth-google');
     if (btnGoogle) {
-        btnGoogle.addEventListener('click', () => {
-            supabaseSignInWithOAuth('google').catch(err => {
+        btnGoogle.addEventListener('click', async () => {
+            try {
+                const user = await firebaseSignInWithGoogle();
+                if (user) {
+                    closeAuthModal();
+                }
+            } catch (err) {
                 console.error("Google sign in error:", err);
-                const msg = err.message ? err.message.toLowerCase() : '';
-                if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
-                    alert("Unable to reach authentication server (Failed to fetch).\n\nYour Supabase project may be paused due to inactivity on the free tier. Please log in to supabase.com/dashboard and unpause / restore your project.");
-                } else if (msg.includes('not enabled') || msg.includes('unsupported provider')) {
-                    alert("Google Sign-In is not enabled in your Supabase project yet.\n\nPlease enable Google provider under Authentication -> Providers in your Supabase dashboard.");
+                if (err.code === 'auth/operation-not-allowed') {
+                    alert("Google Sign-In is not yet enabled in your Firebase project.\n\nPlease go to Firebase Console -> Authentication -> Sign-in method, click Google, and enable it.");
+                } else if (err.code === 'auth/popup-closed-by-user') {
+                    // User closed popup without signing in
                 } else {
                     alert("Google Sign In Error: " + err.message);
                 }
-            });
-        });
-    }
-
-    const btnApple = document.getElementById('btn-auth-apple');
-    if (btnApple) {
-        btnApple.addEventListener('click', () => {
-            supabaseSignInWithOAuth('apple').catch(err => {
-                console.error("Apple sign in error:", err);
-                const msg = err.message ? err.message.toLowerCase() : '';
-                if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
-                    alert("Unable to reach authentication server (Failed to fetch).\n\nYour Supabase project may be paused due to inactivity on the free tier. Please log in to supabase.com/dashboard and unpause / restore your project.");
-                } else {
-                    alert("Apple Sign In Error: " + err.message);
-                }
-            });
+            }
         });
     }
 
@@ -6618,7 +6599,7 @@ function setupSupabaseAuthUI() {
     if (toolbarAvatar) {
         toolbarAvatar.style.cursor = 'pointer';
         toolbarAvatar.addEventListener('click', () => {
-            if (!appState.supabaseUser) {
+            if (!appState.firebaseUser) {
                 openAuthModal();
             } else {
                 navTo('profile');
@@ -6626,16 +6607,31 @@ function setupSupabaseAuthUI() {
         });
     }
 
-    // Listen to Supabase Session Changes
-    if (supabaseClient) {
-        supabaseClient.auth.onAuthStateChange(async (event, session) => {
-            if (session && session.user) {
-                appState.supabaseUser = session.user;
-                console.log("Supabase Auth User:", session.user.email);
-                updateAuthButtonsUI(session.user);
-                await syncLocalDataToSupabase(session.user);
+    // Listen to Firebase Auth Session Changes
+    if (typeof firebase !== 'undefined' && firebase.auth) {
+        firebase.auth().onAuthStateChanged(async (user) => {
+            if (user) {
+                appState.firebaseUser = user;
+                console.log("🔥 Firebase Auth User connected:", user.email, user.uid);
+                
+                // Use user.uid for cloud sync
+                const previousLocalId = appState.userId;
+                appState.userId = user.uid;
+                localStorage.setItem('maratontrener_userId', user.uid);
+
+                if (user.displayName && (!appState.userName || appState.userName === 'Runner')) {
+                    appState.userName = user.displayName;
+                }
+                if (user.photoURL && !appState.avatar) {
+                    appState.avatar = user.photoURL;
+                    updateProfileAvatarUI(user.photoURL);
+                }
+
+                updateAuthButtonsUI(user);
+                await syncLocalDataToFirebase(user, previousLocalId);
+                setupFirebaseSync();
             } else {
-                appState.supabaseUser = null;
+                appState.firebaseUser = null;
                 updateAuthButtonsUI(null);
             }
         });
@@ -6647,7 +6643,8 @@ function updateAuthButtonsUI(user) {
     const profileBtn = document.getElementById('btn-open-auth-profile');
 
     if (user) {
-        const connectedHTML = `<i class="fa-solid fa-circle-check" style="color: #34c759; margin-right: 6px;"></i> CONNECTED: ${user.email} <span onclick="supabaseSignOut()" style="margin-left: 12px; font-size: 0.75rem; text-decoration: underline; color: #ff3b30; cursor: pointer;">(Sign Out)</span>`;
+        const displayName = user.displayName || user.email;
+        const connectedHTML = `<i class="fa-solid fa-circle-check" style="color: #34c759; margin-right: 6px;"></i> CONNECTED: ${displayName} <span onclick="firebaseSignOut()" style="margin-left: 12px; font-size: 0.75rem; text-decoration: underline; color: #ff3b30; cursor: pointer;">(Sign Out)</span>`;
         if (syncBtn) {
             syncBtn.style.background = 'rgba(52, 199, 89, 0.15)';
             syncBtn.style.color = '#fff';
@@ -6661,15 +6658,15 @@ function updateAuthButtonsUI(user) {
             profileBtn.innerHTML = connectedHTML;
         }
         const profileEmailEl = document.getElementById('profile-title-email');
-        if (profileEmailEl) profileEmailEl.innerText = user.email;
+        if (profileEmailEl && user.email) profileEmailEl.innerText = user.email;
         const profileInputEmail = document.getElementById('profile-input-email');
-        if (profileInputEmail) profileInputEmail.value = user.email;
+        if (profileInputEmail && user.email) profileInputEmail.value = user.email;
     } else {
         if (syncBtn) {
             syncBtn.style.background = 'var(--android-lime)';
             syncBtn.style.color = '#000';
             syncBtn.style.border = 'none';
-            syncBtn.innerHTML = '<i class="fa-solid fa-user-shield" style="margin-right: 6px;"></i> SIGN IN WITH EMAIL / GOOGLE / APPLE';
+            syncBtn.innerHTML = '<i class="fa-solid fa-user-shield" style="margin-right: 6px;"></i> SIGN IN WITH EMAIL / GOOGLE';
         }
         if (profileBtn) {
             profileBtn.style.background = 'var(--android-surface)';
@@ -6680,63 +6677,73 @@ function updateAuthButtonsUI(user) {
     }
 }
 
-async function syncLocalDataToSupabase(user) {
-    if (!supabaseClient || !user) return;
+async function syncLocalDataToFirebase(user, previousLocalId) {
+    if (!db || !user) return;
     try {
-        // Sync email to global appState so updateProfileUI() retains it permanently
-        appState.userEmail = user.email;
-        if (appState.userProfile) appState.userProfile.email = user.email;
-        localStorage.setItem('userEmail', user.email);
+        const uid = user.uid;
 
-        // 1. Upsert Profile
+        if (user.email) {
+            appState.userEmail = user.email;
+            if (appState.userProfile) appState.userProfile.email = user.email;
+            localStorage.setItem('userEmail', user.email);
+        }
+
+        // 1. Sync Profile
         const profileData = {
-            id: user.id,
-            email: user.email,
-            full_name: appState.fullName || appState.userName || user.user_metadata?.full_name || 'Runner',
-            nickname: appState.userName || 'Runner',
+            id: uid,
+            email: user.email || '',
+            name: appState.fullName || appState.userName || user.displayName || 'Runner',
+            nickname: appState.userName || user.displayName || 'Runner',
             age: parseInt(appState.age, 10) || 30,
             weight: parseFloat(appState.weight) || 70,
-            max_hr: parseInt(appState.maxHr, 10) || 185,
-            pb_10k: appState.pb10k || '',
-            pb_half: appState.pbHalf || '',
-            pb_full: appState.pbFull || '',
-            plan_start_date: appState.userProfile?.planStartDate ? new Date(appState.userProfile.planStartDate).toISOString().split('T')[0] : null,
-            updated_at: new Date().toISOString()
+            maxHr: parseInt(appState.maxHr, 10) || 185,
+            pb10k: appState.pb10k || '',
+            pbHalf: appState.pbHalf || '',
+            pbFull: appState.pbFull || '',
+            currentRace: appState.userProfile?.currentRace || 'Oslo Maraton - Marathon',
+            planStartDate: appState.userProfile?.planStartDate || 0,
+            updatedAt: Date.now()
         };
+        if (user.photoURL) {
+            profileData.photoURL = user.photoURL;
+        }
 
-        await supabaseClient.from('profiles').upsert(profileData);
+        await db.ref(`profiles/${uid}`).update(profileData);
         updateProfileUI();
 
-        // 2. Sync Workouts to Supabase if any local ones exist
+        // 2. Sync Workouts to Firebase Realtime Database
         if (appState.workouts && appState.workouts.length > 0) {
-            const supabaseWorkouts = appState.workouts.map(w => ({
-                user_id: user.id,
-                scheduled_date: w.scheduledDate,
-                week_number: w.weekNumber || 1,
-                workout_type: w.workoutType || 'EASY',
-                distance: w.distance || 0,
-                total_duration: w.totalDuration || 0,
-                avg_heart_rate: w.avgHeartRate || 0,
-                description: w.description || '',
-                notes: w.notes || '',
-                is_completed: w.isCompleted || false,
-                shoe_id: w.shoeId || '',
-                strava_activity_id: w.stravaActivityId || ''
-            }));
-
-            await supabaseClient.from('workouts').upsert(supabaseWorkouts, { onConflict: 'user_id,scheduled_date,workout_type' });
+            const updates = {};
+            appState.workouts.forEach(w => {
+                const key = `workout_${w.id}`;
+                updates[key] = {
+                    ...w,
+                    updatedAt: Date.now()
+                };
+            });
+            await db.ref(`workouts/${uid}`).update(updates);
         }
-        console.log("Local data successfully synced with Supabase PostgreSQL!");
+
+        // 3. Sync Shoes
+        if (appState.shoes && appState.shoes.length > 0) {
+            const shoeUpdates = {};
+            appState.shoes.forEach(s => {
+                shoeUpdates[s.id] = s;
+            });
+            await db.ref(`shoes/${uid}`).update(shoeUpdates);
+        }
+
+        console.log("🔥 Local runner data successfully backed up to Firebase Cloud!");
     } catch (err) {
-        console.error("Supabase sync error:", err.message);
+        console.error("Firebase sync error:", err);
     }
 }
 
 // Call Auth Setup on App Init
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', setupSupabaseAuthUI);
+    document.addEventListener('DOMContentLoaded', setupFirebaseAuthUI);
 } else {
-    setupSupabaseAuthUI();
+    setupFirebaseAuthUI();
 }
 
 // ========================================================================
