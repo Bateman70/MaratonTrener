@@ -2,7 +2,7 @@
 // These keys were safely extracted directly from your Android configuration.
 
 const firebaseConfig = {
-    apiKey: "AIzaSyDGea1aIuyzQakdkEYB1hAqSIU64vbOSzw",
+    apiKey: "AIzaSyArYh2kFpEqfuuf6m0GZGx_g987jJInKsc",
     authDomain: "the-rum-runner.firebaseapp.com",
     databaseURL: "https://the-rum-runner-default-rtdb.europe-west1.firebasedatabase.app",
     projectId: "the-rum-runner",
