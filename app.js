@@ -501,7 +501,49 @@ function cacheElements() {
         adminRunnersTableBody: document.getElementById('admin-runners-table-body'),
         adminStatTotal: document.getElementById('admin-stat-total'),
         adminStatActive: document.getElementById('admin-stat-active'),
-        adminStatRuns: document.getElementById('admin-stat-runs')
+        adminStatRuns: document.getElementById('admin-stat-runs'),
+
+        // Workout Physiology & Analysis Modal Elements
+        modalWorkoutAnalysis: document.getElementById('modal-workout-analysis'),
+        btnCloseAnalysisModal: document.getElementById('btn-close-analysis-modal'),
+        btnCloseAnalysisAction: document.getElementById('btn-close-analysis-action'),
+        btnViewLatestAnalysis: document.getElementById('btn-view-latest-analysis'),
+        btnModalOpenAnalysis: document.getElementById('btn-modal-open-analysis'),
+        analysisWorkoutMeta: document.getElementById('analysis-workout-meta'),
+        analysisMetaTitle: document.getElementById('analysis-meta-title'),
+        analysisMetaDate: document.getElementById('analysis-meta-date'),
+        analysisMetaStats: document.getElementById('analysis-meta-stats'),
+        analysisConfidenceBox: document.getElementById('analysis-confidence-box'),
+        analysisVdotSection: document.getElementById('analysis-vdot-section'),
+        analysisVdotVal: document.getElementById('analysis-vdot-val'),
+        analysisVdotBadge: document.getElementById('analysis-vdot-badge'),
+        pred5k: document.getElementById('pred-5k'),
+        pace5k: document.getElementById('pace-5k'),
+        pred10k: document.getElementById('pred-10k'),
+        pace10k: document.getElementById('pace-10k'),
+        predHalf: document.getElementById('pred-half'),
+        paceHalf: document.getElementById('pace-half'),
+        predMarathon: document.getElementById('pred-marathon'),
+        paceMarathon: document.getElementById('pace-marathon'),
+        tpEasy: document.getElementById('tp-easy'),
+        tpMarathon: document.getElementById('tp-marathon'),
+        tpThreshold: document.getElementById('tp-threshold'),
+        tpInterval: document.getElementById('tp-interval'),
+        analysisLoadSection: document.getElementById('analysis-load-section'),
+        loadTrimpVal: document.getElementById('load-trimp-val'),
+        loadTrimpDesc: document.getElementById('load-trimp-desc'),
+        loadRecoveryVal: document.getElementById('load-recovery-val'),
+        loadEfVal: document.getElementById('load-ef-val'),
+        analysisFuelSection: document.getElementById('analysis-fuel-section'),
+        fuelCaloriesVal: document.getElementById('fuel-calories-val'),
+        fuelCarbsVal: document.getElementById('fuel-carbs-val'),
+        analysisRunalyzeSection: document.getElementById('analysis-runalyze-section'),
+        analysisRunalyzeDesc: document.getElementById('analysis-runalyze-desc'),
+        btnExportToRunalyze: document.getElementById('btn-export-to-runalyze'),
+        linkOpenRunalyzeDirect: document.getElementById('link-open-runalyze-direct'),
+        runalyzeStatusBadge: document.getElementById('runalyze-status-badge'),
+        inputRunalyzeToken: document.getElementById('input-runalyze-token'),
+        btnSaveRunalyzeToken: document.getElementById('btn-save-runalyze-token')
     };
 }
 
@@ -879,6 +921,42 @@ function setupEventListeners() {
             }
         });
     }
+
+    // Workout Physiology & Analysis Listeners
+    if (elements.btnViewLatestAnalysis) {
+        elements.btnViewLatestAnalysis.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const sorted = [...appState.workouts].sort((a,b) => new Date(a.scheduledDate) - new Date(b.scheduledDate));
+            let latestWorkout = null;
+            for (let i = sorted.length - 1; i >= 0; i--) {
+                if (sorted[i].isCompleted) {
+                    latestWorkout = sorted[i];
+                    break;
+                }
+            }
+            if (latestWorkout) {
+                openWorkoutAnalysis(latestWorkout.id);
+            } else {
+                alert("No completed workouts found to analyze yet. Complete or log a workout first!");
+            }
+        });
+    }
+
+    if (elements.btnCloseAnalysisModal) {
+        elements.btnCloseAnalysisModal.addEventListener('click', closeWorkoutAnalysis);
+    }
+    if (elements.btnCloseAnalysisAction) {
+        elements.btnCloseAnalysisAction.addEventListener('click', closeWorkoutAnalysis);
+    }
+    if (elements.btnExportToRunalyze) {
+        elements.btnExportToRunalyze.addEventListener('click', handleRunalyzeExport);
+    }
+    if (elements.btnSaveRunalyzeToken) {
+        elements.btnSaveRunalyzeToken.addEventListener('click', handleSaveRunalyzeToken);
+    }
+
+    // Initialize Runalyze Token UI
+    updateRunalyzeUI();
 }
 
 // Help Modal Navigation Logic
@@ -2520,6 +2598,7 @@ function renderWorkoutsList() {
                         <div class="workout-card-desc">${w.description || ''}</div>
                     </div>
                     <div class="workout-card-actions">
+                        ${w.isCompleted ? `<button class="btn-card-analysis" onclick="event.stopPropagation(); openWorkoutAnalysis('${w.id}')" title="Physiology & Race Analysis" style="background: none; border: none; color: var(--android-lime); cursor: pointer; padding: 6px; font-size: 0.95rem;"><i class="fa-solid fa-chart-line"></i></button>` : ''}
                         <button class="btn-card-delete" onclick="deleteWorkout('${w.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
                         <label class="android-checkbox">
                             <input type="checkbox" ${w.isCompleted ? 'checked' : ''} onchange="toggleWorkoutCompleted('${w.id}', this.checked)" ${appState.readOnly ? 'disabled' : ''}>
@@ -3303,6 +3382,20 @@ function openWorkoutModal(w = null) {
         // Default to first active shoe
         const firstActive = appState.shoes.find(s => !s.retired);
         elements.workoutShoe.value = firstActive ? firstActive.id : '';
+    }
+
+    // Physiology & Race Analysis Button in Workout Modal
+    if (w && w.isCompleted) {
+        if (elements.btnModalOpenAnalysis) {
+            elements.btnModalOpenAnalysis.style.display = 'flex';
+            elements.btnModalOpenAnalysis.onclick = () => {
+                openWorkoutAnalysis(w.id);
+            };
+        }
+    } else {
+        if (elements.btnModalOpenAnalysis) {
+            elements.btnModalOpenAnalysis.style.display = 'none';
+        }
     }
 
     // Render Strava Route Map & Link Section
@@ -6623,4 +6716,481 @@ if (document.readyState === 'loading') {
 } else {
     setupSupabaseAuthUI();
 }
+
+// ========================================================================
+// WORKOUT PHYSIOLOGICAL ANALYTICS & RUNALYZE DESKTOP SYNC (VERSION 4.5.0)
+// ========================================================================
+
+let currentAnalysisWorkoutId = null;
+
+// Jack Daniels VDOT Formulas & Solvers
+function danielsVO2(velocityMPerMin) {
+    return -4.60 + 0.182258 * velocityMPerMin + 0.000104 * velocityMPerMin * velocityMPerMin;
+}
+
+function danielsFractionOfVO2Max(timeMinutes) {
+    return 0.8 + 0.1894393 * Math.exp(-0.012778 * timeMinutes) + 0.2989558 * Math.exp(-0.1932605 * timeMinutes);
+}
+
+function solveTimeForVdot(distMeters, targetVdot) {
+    if (!targetVdot || targetVdot <= 0) return 0;
+    let low = 8.0;   // 8 minutes
+    let high = 600.0; // 10 hours
+    for (let i = 0; i < 45; i++) {
+        const mid = (low + high) / 2;
+        const vel = distMeters / mid;
+        const vo2 = danielsVO2(vel);
+        const frac = danielsFractionOfVO2Max(mid);
+        const vdot = vo2 / frac;
+        if (vdot > targetVdot) {
+            low = mid; // Slower time needed to decrease VDOT
+        } else {
+            high = mid; // Faster time needed to increase VDOT
+        }
+    }
+    return ((low + high) / 2) * 60; // Returns total seconds
+}
+
+function solveVelocityForVO2(vo2) {
+    if (!vo2 || vo2 <= 0) return '--:--/km';
+    // Quadratic equation: 0.000104 * v^2 + 0.182258 * v - (vo2 + 4.60) = 0
+    const a = 0.000104;
+    const b = 0.182258;
+    const c = -(vo2 + 4.60);
+    const discriminant = b * b - 4 * a * c;
+    if (discriminant < 0) return '--:--/km';
+    const v = (-b + Math.sqrt(discriminant)) / (2 * a); // m/min
+    if (v <= 0) return '--:--/km';
+    const secPerKm = (1000 / v) * 60;
+    const mins = Math.floor(secPerKm / 60);
+    const secs = Math.round(secPerKm % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}/km`;
+}
+
+function formatPredictionTime(totalSeconds) {
+    if (!totalSeconds || isNaN(totalSeconds) || totalSeconds <= 0) return '--:--';
+    const hrs = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const secs = Math.round(totalSeconds % 60);
+    if (hrs > 0) {
+        return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function formatPredictedPace(totalSeconds, distanceKm) {
+    if (!totalSeconds || !distanceKm || distanceKm <= 0) return '--:--/km';
+    const secPerKm = totalSeconds / distanceKm;
+    const mins = Math.floor(secPerKm / 60);
+    const secs = Math.round(secPerKm % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}/km`;
+}
+
+function calculateWorkoutAnalytics(workout) {
+    const distKm = parseFloat(workout.distance || 0);
+    const distM = distKm * 1000;
+    
+    let durMin = parseInt(workout.totalDuration || 0, 10);
+    if ((!durMin || durMin <= 0) && workout.pace) {
+        const paceDec = parsePaceToDecimal(workout.pace);
+        if (paceDec > 0 && distKm > 0) {
+            durMin = Math.round(paceDec * distKm);
+        }
+    }
+    const durSec = durMin * 60;
+    const v = (durMin > 0 && distM > 0) ? (distM / durMin) : 0; // m/min
+    
+    let vdot = 0;
+    let pred5kSec = null;
+    let pred10kSec = null;
+    let predHalfSec = null;
+    let predMarathonSec = null;
+    let tpEasy = null;
+    let tpMarathon = null;
+    let tpThreshold = null;
+    let tpInterval = null;
+
+    if (distM >= 400 && durMin >= 2 && v > 50) {
+        const vo2 = danielsVO2(v);
+        const frac = danielsFractionOfVO2Max(durMin);
+        const rawVdot = vo2 / frac;
+        vdot = Math.max(25, Math.min(85, rawVdot));
+        
+        pred5kSec = solveTimeForVdot(5000, vdot);
+        pred10kSec = solveTimeForVdot(10000, vdot);
+        predHalfSec = solveTimeForVdot(21097.5, vdot);
+        predMarathonSec = solveTimeForVdot(42195, vdot);
+
+        tpEasy = solveVelocityForVO2(vdot * 0.70);
+        tpMarathon = solveVelocityForVO2(vdot * 0.83);
+        tpThreshold = solveVelocityForVO2(vdot * 0.88);
+        tpInterval = solveVelocityForVO2(vdot * 0.98);
+    }
+
+    // Physiological load & HR metrics
+    const avgHr = parseInt(workout.avgHeartRate || 0, 10);
+    const hasHeartRate = (avgHr >= 45 && avgHr <= 230);
+    
+    let trimp = null;
+    let recoveryHours = null;
+    let ef = null;
+    let carbsGrams = null;
+
+    // Weight and HR max parameters
+    const userWeight = parseFloat(appState.userProfile?.weight || appState.weight) || 70;
+    const userAge = parseInt(appState.userProfile?.age || appState.age, 10) || 30;
+    const maxHr = parseInt(appState.userProfile?.maxHeartRate || appState.maxHr, 10) || (220 - userAge) || 190;
+    const restHr = 50;
+
+    const calories = workout.calories || Math.round(userWeight * distKm * 1.036);
+
+    if (hasHeartRate && durMin > 0) {
+        const deltaHr = Math.max(0, Math.min(1, (avgHr - restHr) / (maxHr - restHr)));
+        // Banister TRIMP calculation
+        trimp = Math.round(durMin * deltaHr * 0.64 * Math.exp(1.92 * deltaHr));
+        recoveryHours = Math.max(12, Math.min(72, Math.round(12 + trimp * 0.22)));
+        ef = (v / avgHr).toFixed(2);
+        
+        // Glycogen carb burn estimation
+        const fCarb = Math.min(0.95, Math.max(0.25, 0.20 + 0.80 * deltaHr));
+        carbsGrams = Math.round((calories * fCarb) / 4);
+    }
+
+    return {
+        vdot: vdot > 0 ? vdot : null,
+        pred5kSec,
+        pred10kSec,
+        predHalfSec,
+        predMarathonSec,
+        tpEasy,
+        tpMarathon,
+        tpThreshold,
+        tpInterval,
+        hasHeartRate,
+        trimp,
+        recoveryHours,
+        ef,
+        calories,
+        carbsGrams
+    };
+}
+
+function openWorkoutAnalysis(workoutId) {
+    const workout = appState.workouts.find(w => String(w.id) === String(workoutId));
+    if (!workout) {
+        console.warn("Workout not found for analysis:", workoutId);
+        return;
+    }
+    currentAnalysisWorkoutId = workout.id;
+
+    // Header & Meta Info
+    const displayType = getWorkoutTypeWithIcon(workout.workoutType) || 'Running Workout';
+    if (elements.analysisMetaTitle) elements.analysisMetaTitle.innerText = displayType;
+    
+    if (elements.analysisMetaDate) {
+        const d = workout.scheduledDate ? new Date(workout.scheduledDate) : new Date();
+        elements.analysisMetaDate.innerText = d.toLocaleDateString('en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+        });
+    }
+
+    const distKm = parseFloat(workout.distance || 0);
+    const durMin = parseInt(workout.totalDuration || 0, 10);
+    const paceStr = formatPace(workout.pace);
+    const avgHr = parseInt(workout.avgHeartRate || 0, 10);
+    
+    let metaParts = [];
+    if (distKm > 0) metaParts.push(`${formatDistance(distKm)} km`);
+    if (durMin > 0) {
+        const h = Math.floor(durMin / 60);
+        const m = durMin % 60;
+        metaParts.push(h > 0 ? `${h}h ${m}m` : `${m}m`);
+    }
+    if (paceStr !== '--:--') metaParts.push(`${paceStr}/km`);
+    if (avgHr > 0) metaParts.push(`Avg HR: ${avgHr} bpm`);
+    if (elements.analysisMetaStats) elements.analysisMetaStats.innerText = metaParts.join('  •  ');
+
+    // Run Analytics
+    const analytics = calculateWorkoutAnalytics(workout);
+
+    // Confidence Box
+    if (elements.analysisConfidenceBox) {
+        if (analytics.hasHeartRate) {
+            elements.analysisConfidenceBox.style.background = 'rgba(74, 222, 128, 0.1)';
+            elements.analysisConfidenceBox.style.border = '1px solid rgba(74, 222, 128, 0.25)';
+            elements.analysisConfidenceBox.innerHTML = `
+                <div style="display: flex; gap: 8px; align-items: flex-start;">
+                    <i class="fa-solid fa-circle-check" style="color: #4ade80; margin-top: 2px;"></i>
+                    <div>
+                        <div style="font-weight: bold; color: #4ade80; font-size: 0.8rem; text-transform: uppercase;">High Confidence Analysis</div>
+                        <div style="font-size: 0.72rem; color: #ccc; margin-top: 2px; line-height: 1.35;">
+                            Calculated using recorded pace and cardiovascular heart rate metrics.
+                        </div>
+                    </div>
+                </div>
+            `;
+        } else {
+            elements.analysisConfidenceBox.style.background = 'rgba(255, 149, 0, 0.12)';
+            elements.analysisConfidenceBox.style.border = '1px solid rgba(255, 149, 0, 0.3)';
+            elements.analysisConfidenceBox.innerHTML = `
+                <div style="display: flex; gap: 8px; align-items: flex-start;">
+                    <i class="fa-solid fa-triangle-exclamation" style="color: #ff9500; margin-top: 2px;"></i>
+                    <div>
+                        <div style="font-weight: bold; color: #ff9500; font-size: 0.8rem; text-transform: uppercase;">Heart Rate Not Recorded</div>
+                        <div style="font-size: 0.72rem; color: #ccc; margin-top: 2px; line-height: 1.35;">
+                            Physiological impact (TRIMP, recovery time, aerobic efficiency, and carb burn) requires heart rate data to guarantee precision without guesswork. Predicted race times and training paces below are calculated from your recorded pace.
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+    }
+
+    // Section 1: VDOT & Predictions
+    if (elements.analysisVdotVal) {
+        elements.analysisVdotVal.innerText = analytics.vdot ? analytics.vdot.toFixed(1) : '--';
+    }
+    if (elements.analysisVdotBadge) {
+        if (analytics.vdot) {
+            let label = 'Recreational';
+            if (analytics.vdot >= 60) label = 'Elite / Master';
+            else if (analytics.vdot >= 52) label = 'Advanced';
+            else if (analytics.vdot >= 44) label = 'Strong Runner';
+            else if (analytics.vdot >= 36) label = 'Solid Base';
+            elements.analysisVdotBadge.innerText = label;
+        } else {
+            elements.analysisVdotBadge.innerText = 'Estimated';
+        }
+    }
+
+    // Predicted race times & paces
+    if (elements.pred5k) elements.pred5k.innerText = formatPredictionTime(analytics.pred5kSec);
+    if (elements.pace5k) elements.pace5k.innerText = formatPredictedPace(analytics.pred5kSec, 5.0);
+
+    if (elements.pred10k) elements.pred10k.innerText = formatPredictionTime(analytics.pred10kSec);
+    if (elements.pace10k) elements.pace10k.innerText = formatPredictedPace(analytics.pred10kSec, 10.0);
+
+    if (elements.predHalf) elements.predHalf.innerText = formatPredictionTime(analytics.predHalfSec);
+    if (elements.paceHalf) elements.paceHalf.innerText = formatPredictedPace(analytics.predHalfSec, 21.0975);
+
+    if (elements.predMarathon) elements.predMarathon.innerText = formatPredictionTime(analytics.predMarathonSec);
+    if (elements.paceMarathon) elements.paceMarathon.innerText = formatPredictedPace(analytics.predMarathonSec, 42.195);
+
+    // Recommended training paces
+    if (elements.tpEasy) elements.tpEasy.innerText = analytics.tpEasy || '--:--/km';
+    if (elements.tpMarathon) elements.tpMarathon.innerText = analytics.tpMarathon || '--:--/km';
+    if (elements.tpThreshold) elements.tpThreshold.innerText = analytics.tpThreshold || '--:--/km';
+    if (elements.tpInterval) elements.tpInterval.innerText = analytics.tpInterval || '--:--/km';
+
+    // Section 2: Physiological Impact & Recovery
+    if (elements.loadTrimpVal) {
+        elements.loadTrimpVal.innerText = (analytics.hasHeartRate && analytics.trimp !== null) ? analytics.trimp : '--';
+    }
+    if (elements.loadTrimpDesc) {
+        if (analytics.hasHeartRate && analytics.trimp !== null) {
+            let desc = 'Light session';
+            if (analytics.trimp >= 200) desc = 'Exhaustive / Key workout';
+            else if (analytics.trimp >= 140) desc = 'Hard / High impact';
+            else if (analytics.trimp >= 80) desc = 'Moderate load';
+            elements.loadTrimpDesc.innerText = desc;
+        } else {
+            elements.loadTrimpDesc.innerText = 'Heart rate required';
+        }
+    }
+    if (elements.loadRecoveryVal) {
+        elements.loadRecoveryVal.innerText = (analytics.hasHeartRate && analytics.recoveryHours !== null) ? `${analytics.recoveryHours} hrs` : '-- hrs';
+    }
+    if (elements.loadEfVal) {
+        elements.loadEfVal.innerText = (analytics.hasHeartRate && analytics.ef !== null) ? `${analytics.ef} m/beat` : '-- m/beat';
+    }
+
+    // Section 3: Energy & Fueling
+    if (elements.fuelCaloriesVal) {
+        elements.fuelCaloriesVal.innerText = `${analytics.calories} kcal`;
+    }
+    if (elements.fuelCarbsVal) {
+        elements.fuelCarbsVal.innerText = (analytics.hasHeartRate && analytics.carbsGrams !== null) ? `${analytics.carbsGrams} g` : '-- g';
+    }
+
+    // Section 4: Runalyze Desktop Sync & Strava Duplicate Prevention
+    if (workout.stravaActivityId) {
+        // Workout came from Strava; hide export to prevent duplicate activity in Runalyze
+        if (elements.btnExportToRunalyze) elements.btnExportToRunalyze.style.display = 'none';
+        if (elements.linkOpenRunalyzeDirect) {
+            elements.linkOpenRunalyzeDirect.style.display = 'flex';
+            elements.linkOpenRunalyzeDirect.href = 'https://runalyze.com';
+        }
+        if (elements.analysisRunalyzeDesc) {
+            elements.analysisRunalyzeDesc.innerText = 'This workout was synced from Strava and is already available in your connected Runalyze account.';
+        }
+    } else {
+        // Manual workout without Strava; provide 1-click export
+        if (elements.btnExportToRunalyze) elements.btnExportToRunalyze.style.display = 'flex';
+        if (elements.linkOpenRunalyzeDirect) elements.linkOpenRunalyzeDirect.style.display = 'none';
+        if (elements.analysisRunalyzeDesc) {
+            elements.analysisRunalyzeDesc.innerText = 'Export this workout to your Runalyze account for full-screen desktop analysis, heart rate variability, and training curves.';
+        }
+    }
+
+    // Show modal
+    if (elements.modalWorkoutAnalysis) {
+        elements.modalWorkoutAnalysis.classList.add('active');
+    }
+}
+window.openWorkoutAnalysis = openWorkoutAnalysis;
+
+function closeWorkoutAnalysis() {
+    if (elements.modalWorkoutAnalysis) {
+        elements.modalWorkoutAnalysis.classList.remove('active');
+    }
+}
+window.closeWorkoutAnalysis = closeWorkoutAnalysis;
+
+// Runalyze Settings UI & Storage
+function updateRunalyzeUI() {
+    const token = localStorage.getItem('maratontrener_runalyze_token');
+    if (elements.inputRunalyzeToken) {
+        elements.inputRunalyzeToken.value = token || '';
+    }
+    if (elements.runalyzeStatusBadge) {
+        if (token) {
+            elements.runalyzeStatusBadge.innerText = 'Configured';
+            elements.runalyzeStatusBadge.style.background = 'rgba(0, 188, 212, 0.2)';
+            elements.runalyzeStatusBadge.style.color = '#00bcd4';
+        } else {
+            elements.runalyzeStatusBadge.innerText = 'Not Configured';
+            elements.runalyzeStatusBadge.style.background = 'rgba(255, 255, 255, 0.1)';
+            elements.runalyzeStatusBadge.style.color = 'rgba(255, 255, 255, 0.6)';
+        }
+    }
+}
+
+function handleSaveRunalyzeToken() {
+    if (!elements.inputRunalyzeToken) return;
+    const token = elements.inputRunalyzeToken.value.trim();
+    if (token) {
+        localStorage.setItem('maratontrener_runalyze_token', token);
+        if (elements.runalyzeStatusBadge) {
+            elements.runalyzeStatusBadge.innerText = 'Configured';
+            elements.runalyzeStatusBadge.style.background = 'rgba(0, 188, 212, 0.2)';
+            elements.runalyzeStatusBadge.style.color = '#00bcd4';
+        }
+        alert("Runalyze API Token saved successfully!");
+    } else {
+        localStorage.removeItem('maratontrener_runalyze_token');
+        if (elements.runalyzeStatusBadge) {
+            elements.runalyzeStatusBadge.innerText = 'Not Configured';
+            elements.runalyzeStatusBadge.style.background = 'rgba(255, 255, 255, 0.1)';
+            elements.runalyzeStatusBadge.style.color = 'rgba(255, 255, 255, 0.6)';
+        }
+        alert("Runalyze API Token cleared.");
+    }
+}
+
+// Generate TCX XML String for Runalyze Upload
+function generateTcxString(workout) {
+    const scheduled = workout.scheduledDate ? new Date(workout.scheduledDate) : new Date();
+    const isoDate = scheduled.toISOString();
+    const durSec = Math.max(1, (workout.totalDuration || 0) * 60 || Math.round((workout.distance || 0) * (parsePaceToDecimal(workout.pace) || 5) * 60));
+    const distMeters = Math.round((workout.distance || 0) * 1000);
+    const userWeight = parseFloat(appState.userProfile?.weight || appState.weight) || 70;
+    const calories = workout.calories || Math.round(userWeight * (workout.distance || 0) * 1.036);
+    
+    let avgHrBlock = '';
+    if (workout.avgHeartRate && workout.avgHeartRate > 0) {
+        avgHrBlock = `
+          <AverageHeartRateBpm>
+            <Value>${Math.round(workout.avgHeartRate)}</Value>
+          </AverageHeartRateBpm>`;
+    }
+    let maxHrBlock = '';
+    if (workout.maxHeartRate && workout.maxHeartRate > 0) {
+        maxHrBlock = `
+          <MaximumHeartRateBpm>
+            <Value>${Math.round(workout.maxHeartRate)}</Value>
+          </MaximumHeartRateBpm>`;
+    }
+
+    const safeNotes = workout.description ? escapeXml(workout.description) : 'MarathonTrainer Workout';
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+  <Activities>
+    <Activity Sport="Running">
+      <Id>${isoDate}</Id>
+      <Lap StartTime="${isoDate}">
+        <TotalTimeSeconds>${durSec}</TotalTimeSeconds>
+        <DistanceMeters>${distMeters}</DistanceMeters>
+        <Calories>${calories}</Calories>${avgHrBlock}${maxHrBlock}
+        <Intensity>Active</Intensity>
+        <TriggerMethod>Manual</TriggerMethod>
+      </Lap>
+      <Notes>${safeNotes}</Notes>
+    </Activity>
+  </Activities>
+</TrainingCenterDatabase>`;
+}
+
+function escapeXml(unsafe) {
+    return String(unsafe).replace(/[<>&'"]/g, c => {
+        switch (c) {
+            case '<': return '&lt;';
+            case '>': return '&gt;';
+            case '&': return '&amp;';
+            case '\'': return '&apos;';
+            case '"': return '&quot;';
+        }
+    });
+}
+
+async function handleRunalyzeExport() {
+    if (!currentAnalysisWorkoutId) return;
+    const workout = appState.workouts.find(w => String(w.id) === String(currentAnalysisWorkoutId));
+    if (!workout) return;
+    
+    const token = localStorage.getItem('maratontrener_runalyze_token');
+    if (!token) {
+        alert("Runalyze Personal API Token not configured.\n\nPlease go to your Profile / Settings, paste your token in the Runalyze Desktop Sync section, and click Save.");
+        return;
+    }
+    
+    const exportBtn = elements.btnExportToRunalyze;
+    const originalText = exportBtn.innerHTML;
+    exportBtn.disabled = true;
+    exportBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> UPLOADING TO RUNALYZE...';
+    
+    try {
+        const tcxXml = generateTcxString(workout);
+        const blob = new Blob([tcxXml], { type: 'application/vnd.garmin.tcx+xml' });
+        const formData = new FormData();
+        formData.append('file', blob, `workout_${workout.id || Date.now()}.tcx`);
+        
+        const response = await fetch('https://runalyze.com/api/v1/activities/uploads', {
+            method: 'POST',
+            headers: {
+                'token': token
+            },
+            body: formData
+        });
+        
+        if (response.ok || response.status === 201) {
+            alert("Workout successfully exported to Runalyze!\n\nYou can now open Runalyze on your desktop to explore full-screen charts, HRV, and analytics.");
+        } else if (response.status === 401 || response.status === 403) {
+            alert("Runalyze rejected the request (Unauthorized).\n\nPlease verify that your Personal API token in Profile / Settings is correct and has not expired.");
+        } else {
+            const errData = await response.text();
+            alert(`Runalyze upload error (HTTP ${response.status}): ${errData || 'Unknown error'}`);
+        }
+    } catch (err) {
+        console.error("Runalyze export network error:", err);
+        alert(`Failed to connect to Runalyze: ${err.message || 'Network error'}`);
+    } finally {
+        exportBtn.disabled = false;
+        exportBtn.innerHTML = originalText;
+    }
+}
+
 
