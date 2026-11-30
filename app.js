@@ -6560,10 +6560,14 @@ function setupSupabaseAuthUI() {
                 alert("Magic login link sent to " + email + "! Check your email inbox.");
                 closeAuthModal();
             } catch (err) {
-                if (err.message && err.message.toLowerCase().includes('rate limit')) {
-                    alert("E-postgrense nådd: Supabase tillater kun 3 magic links per time for å forhindre søppelpost. Vent noen minutter eller prøv Google/Apple-innlogging!");
+                console.error("Magic link auth error:", err);
+                const msg = err.message ? err.message.toLowerCase() : '';
+                if (msg.includes('rate limit')) {
+                    alert("Email rate limit reached: Supabase limits magic link requests to 3 per hour. Please wait a few minutes or try again shortly!");
+                } else if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
+                    alert("Unable to reach authentication server (Failed to fetch).\n\nYour Supabase project may be paused due to inactivity on the free tier. Please log in to supabase.com/dashboard and unpause / restore your project.");
                 } else {
-                    alert("Auth Error: " + err.message);
+                    alert("Authentication Error: " + err.message);
                 }
             } finally {
                 btn.disabled = false;
@@ -6575,14 +6579,32 @@ function setupSupabaseAuthUI() {
     const btnGoogle = document.getElementById('btn-auth-google');
     if (btnGoogle) {
         btnGoogle.addEventListener('click', () => {
-            supabaseSignInWithOAuth('google').catch(err => alert("Google Sign In Error: " + err.message));
+            supabaseSignInWithOAuth('google').catch(err => {
+                console.error("Google sign in error:", err);
+                const msg = err.message ? err.message.toLowerCase() : '';
+                if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
+                    alert("Unable to reach authentication server (Failed to fetch).\n\nYour Supabase project may be paused due to inactivity on the free tier. Please log in to supabase.com/dashboard and unpause / restore your project.");
+                } else if (msg.includes('not enabled') || msg.includes('unsupported provider')) {
+                    alert("Google Sign-In is not enabled in your Supabase project yet.\n\nPlease enable Google provider under Authentication -> Providers in your Supabase dashboard.");
+                } else {
+                    alert("Google Sign In Error: " + err.message);
+                }
+            });
         });
     }
 
     const btnApple = document.getElementById('btn-auth-apple');
     if (btnApple) {
         btnApple.addEventListener('click', () => {
-            supabaseSignInWithOAuth('apple').catch(err => alert("Apple Sign In Error: " + err.message));
+            supabaseSignInWithOAuth('apple').catch(err => {
+                console.error("Apple sign in error:", err);
+                const msg = err.message ? err.message.toLowerCase() : '';
+                if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('load failed')) {
+                    alert("Unable to reach authentication server (Failed to fetch).\n\nYour Supabase project may be paused due to inactivity on the free tier. Please log in to supabase.com/dashboard and unpause / restore your project.");
+                } else {
+                    alert("Apple Sign In Error: " + err.message);
+                }
+            });
         });
     }
 
