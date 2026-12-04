@@ -648,7 +648,7 @@ function setupEventListeners() {
     elements.btnWizBack.addEventListener('click', navigateWizardBack);
     elements.btnWizNext.addEventListener('click', navigateWizardNext);
     if (elements.btnWizFinish) elements.btnWizFinish.addEventListener('click', navigateWizardNext);
-    if (elements.btnWizMethodAuto) elements.btnWizMethodAuto.addEventListener('click', () => { appState.wizardPage = 1; updateWizardUI(); });
+    if (elements.btnWizMethodAuto) elements.btnWizMethodAuto.addEventListener('click', () => { appState.wizardPage = 'intro'; updateWizardUI(); });
     if (elements.btnWizMethodImport) elements.btnWizMethodImport.addEventListener('click', () => { appState.wizardPage = 4; updateWizardUI(); });
     if (elements.btnWizImportFinish) elements.btnWizImportFinish.addEventListener('click', processImportedPlan);
     
@@ -963,8 +963,8 @@ function setupEventListeners() {
 let currentHelpPage = 1;
 const totalHelpPages = 8;
 
-function openHelpModal() {
-    currentHelpPage = 1;
+function openHelpModal(startPage = 1) {
+    currentHelpPage = (typeof startPage === 'number' && startPage >= 1 && startPage <= totalHelpPages) ? startPage : 1;
     updateHelpModalUi();
     if (elements.helpModal) {
         elements.helpModal.classList.add('active');
@@ -3742,10 +3742,13 @@ function closeWizardModal() {
 }
 
 function navigateWizardBack() {
-    if (appState.wizardPage === 4) {
+    if (appState.wizardPage === 4 || appState.wizardPage === 'intro') {
         appState.wizardPage = 0;
         updateWizardUI();
-    } else if (appState.wizardPage > 0) {
+    } else if (appState.wizardPage === 1) {
+        appState.wizardPage = 'intro';
+        updateWizardUI();
+    } else if (appState.wizardPage > 1) {
         appState.wizardPage--;
         updateWizardUI();
     }
@@ -3754,6 +3757,9 @@ function navigateWizardBack() {
 function navigateWizardNext() {
     if (appState.wizardPage === 0) {
         return;
+    } else if (appState.wizardPage === 'intro') {
+        appState.wizardPage = 1;
+        updateWizardUI();
     } else if (appState.wizardPage === 1) {
         if (!elements.wizEventName.value.trim() || !elements.wizEventDate.value) {
             alert("Please enter a race name and date.");
@@ -3772,6 +3778,8 @@ function navigateWizardNext() {
 
 function updateWizardUI() {
     document.getElementById('wiz-page-0').classList.toggle('active', appState.wizardPage === 0);
+    const introPage = document.getElementById('wiz-page-intro');
+    if (introPage) introPage.classList.toggle('active', appState.wizardPage === 'intro');
     document.getElementById('wiz-page-1').classList.toggle('active', appState.wizardPage === 1);
     document.getElementById('wiz-page-2').classList.toggle('active', appState.wizardPage === 2);
     document.getElementById('wiz-page-3').classList.toggle('active', appState.wizardPage === 3);
@@ -3785,6 +3793,8 @@ function updateWizardUI() {
     if (titleStep) {
         if (appState.wizardPage === 0) {
             titleStep.innerText = 'NEW PLAN';
+        } else if (appState.wizardPage === 'intro') {
+            titleStep.innerText = 'SETUP GUIDE';
         } else if (appState.wizardPage >= 1 && appState.wizardPage <= 3) {
             titleStep.innerText = `STEP ${appState.wizardPage} OF 3`;
         } else if (appState.wizardPage === 4) {
@@ -3793,10 +3803,15 @@ function updateWizardUI() {
     }
     
     // Hide footer completely on Page 0 (method selection)
-    const footer = elements.btnWizBack.parentElement;
     if (appState.wizardPage === 0) {
         elements.btnWizBack.style.display = 'none';
         elements.btnWizNext.style.display = 'none';
+        if (elements.btnWizFinish) elements.btnWizFinish.style.display = 'none';
+        if (elements.btnWizImportFinish) elements.btnWizImportFinish.style.display = 'none';
+    } else if (appState.wizardPage === 'intro') {
+        elements.btnWizBack.style.display = 'block';
+        elements.btnWizNext.style.display = 'block';
+        elements.btnWizNext.innerText = 'Start →';
         if (elements.btnWizFinish) elements.btnWizFinish.style.display = 'none';
         if (elements.btnWizImportFinish) elements.btnWizImportFinish.style.display = 'none';
     } else if (appState.wizardPage === 4) {
@@ -3806,6 +3821,7 @@ function updateWizardUI() {
         if (elements.btnWizImportFinish) elements.btnWizImportFinish.style.display = 'block';
     } else {
         elements.btnWizBack.style.display = 'block';
+        elements.btnWizNext.innerText = 'Next';
         if (appState.wizardPage === 3) {
             elements.btnWizNext.style.display = 'none';
             if (elements.btnWizFinish) elements.btnWizFinish.style.display = 'block';
@@ -4112,7 +4128,7 @@ function generateTrainingPlanFromWizard() {
     closeWizardModal();
     alert("12-Week customized plan successfully created!");
     navTo('log');
-    setTimeout(() => { openHelpModal(); }, 400);
+    setTimeout(() => { openHelpModal(2); }, 400);
 }
 
 function parseTime(time) {

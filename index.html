@@ -674,7 +674,7 @@
                             
                             <!-- App Version details -->
                             <div class="app-version-footer" id="lbl-app-version" style="display: flex; align-items: center; justify-content: center; gap: 10px;">
-                                <span>Version 4.5.3 (453)</span>
+                                <span>Version 4.5.4 (454)</span>
                                 <button type="button" id="btn-force-reload-app" style="background: var(--android-lime); color: #000; border: none; padding: 4px 10px; border-radius: 6px; font-weight: bold; font-size: 0.7rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
                                     <i class="fa-solid fa-rotate"></i> OPPDATER APP
                                 </button>
@@ -794,6 +794,40 @@
                         Import External Plan
                         <span style="font-size: 0.8rem; opacity: 0.8; font-weight: normal; text-align: center;">Upload a PDF, CSV, Screenshot etc.</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- INTRO: SETUP GUIDE BEFORE RACE REGISTRATION -->
+            <div class="wizard-page" id="wiz-page-intro">
+                <div class="section-label-modal">BEFORE YOU START</div>
+                <p style="font-size: 0.85rem; color: var(--android-secondary); margin-bottom: 14px; line-height: 1.4;">
+                    A few quick tips before you enter your race details so your plan and metrics are as accurate as possible:
+                </p>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px;">
+                        <div style="font-weight: 700; font-size: 0.82rem; color: var(--android-lime); margin-bottom: 4px;">
+                            <i class="fa-solid fa-cloud-sun" style="margin-right: 6px;"></i> Location & Race Weather
+                        </div>
+                        <div style="font-size: 0.78rem; color: #ccc; line-height: 1.4;">
+                            Enter Location in <strong>"City, Country"</strong> format in English (e.g. <code>Oslo, Norway</code>) to get live weather forecasts—current weather until 7 days before race day, then the actual race-day forecast.
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px;">
+                        <div style="font-weight: 700; font-size: 0.82rem; color: var(--android-lime); margin-bottom: 4px;">
+                            <i class="fa-solid fa-heart-pulse" style="margin-right: 6px;"></i> Profile, HR Zones & PBs
+                        </div>
+                        <div style="font-size: 0.78rem; color: #ccc; line-height: 1.4;">
+                            Age, weight, and Max HR are used to calculate your <strong>5 heart rate zones</strong>, calorie burn, and training load (TRIMP). Adding any 10K, Half, or Full PB helps calibrate your target paces.
+                        </div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px;">
+                        <div style="font-weight: 700; font-size: 0.82rem; color: var(--android-lime); margin-bottom: 4px;">
+                            <i class="fa-solid fa-flag-checkered" style="margin-right: 6px;"></i> Built-In Race Taper
+                        </div>
+                        <div style="font-size: 0.78rem; color: #ccc; line-height: 1.4;">
+                            Your main training plan finishes 1 week before race day, with an easy shakeout jog scheduled 3 days before the race to keep your legs fresh.
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1824,7 +1858,7 @@
     </div>
 
     <!-- JS Application Scripts -->
-    <script src="firebase-config.js?v=4.5.3"></script>
-    <script src="app.js?v=4.5.3"></script>
+    <script src="firebase-config.js?v=4.5.4"></script>
+    <script src="app.js?v=4.5.4"></script>
 </body>
 </html>
